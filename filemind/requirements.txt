@@ -1,0 +1,14 @@
+customtkinter
+watchdog
+pytesseract
+Pillow
+opencv-python
+pdfplumber
+python-docx
+pandas
+openpyxl
+httpx
+anthropic
+keyring
+cryptography
+pynput
