@@ -1,0 +1,125 @@
+# FileMind — File Organization System
+
+A collaborative project to organize files automatically using OCR and AI categorization.
+
+## 📂 Project Structure
+
+```
+.
+├── categorizer.py              # ✅ Person C — AI categorization logic
+├── main.py                     # ✅ Person C — App entry point & wiring
+├── integration_test.py         # ✅ Person C — Integration tests
+├── COMPATIBILITY_REPORT.md     # 📋 READ THIS FIRST — Team dependencies & interfaces
+├── .gitignore                  # Git ignore rules
+├── README.md                   # This file
+│
+├── models/                     # 🔨 Person B — AI Model integrations
+│   ├── offline.py             # Ollama (local models) — Ollama text & vision models
+│   └── online.py              # Claude API (cloud models)
+│
+├── utils/                      # 🔨 Person A — Utilities & Configuration
+│   ├── config.py              # Config loading & management
+│   └── platform.py            # 🔨 Person D/E — Platform detection (Tesseract path)
+│
+├── db/                        # 🔨 Person A — Database
+│   └── tracker.py             # File history & logging
+│
+├── gui/                       # 🔨 Person E — User Interface
+│   └── main_window.py         # Tkinter/Qt main window
+│
+└── service/                   # (Optional) Refactored service layer
+    └── ocr.py                 # 🔨 Person D — OCR pipeline
+```
+
+## 🎯 What Each Person Should Do
+
+| Person | Module | Task |
+|--------|--------|------|
+| **A** | `utils/config.py` | Configuration system (see COMPATIBILITY_REPORT) |
+| **A** | `db/tracker.py` | File history database |
+| **B** | `models/offline.py` | Ollama local AI integration |
+| **B** | `models/online.py` | Claude API integration |
+| **C** | `categorizer.py` ✅ | AI categorization logic (DONE) |
+| **C** | `main.py` ✅ | App entry point (DONE) |
+| **C** | `integration_test.py` ✅ | Tests (DONE) |
+| **D/E** | `utils/platform.py` | Tesseract detection |
+| **D** | `service/ocr.py` | OCR pipeline |
+| **E** | `gui/main_window.py` | GUI window |
+
+## ⚠️ IMPORTANT — Read the Compatibility Report
+
+**Every person should read [COMPATIBILITY_REPORT.md](COMPATIBILITY_REPORT.md)** before starting.
+
+It contains:
+- ✅ All function signatures your code expects
+- ✅ Config keys required
+- ✅ Data format contracts (e.g., OCR result dict structure)
+- ✅ Implementation order recommendations
+- ✅ Critical integration points
+
+## 🚀 Getting Started
+
+### Clone & Setup
+
+```bash
+git clone <repo-url>
+cd "Mind your Files"
+
+# Create virtual environment (optional but recommended)
+python -m venv venv
+venv\Scripts\activate  # Windows
+source venv/bin/activate  # Linux/Mac
+
+# No dependencies yet — modules are being built!
+```
+
+### Run Tests
+
+```bash
+python integration_test.py -v
+```
+
+Tests will run against whatever modules are available and skip missing ones.
+
+## 📝 Development Workflow
+
+1. **Pull latest code:** `git pull`
+2. **Create a branch:** `git checkout -b feature/your-module`
+3. **Implement your module** (see COMPATIBILITY_REPORT for exact interface)
+4. **Run tests:** `python integration_test.py -v`
+5. **Commit:** `git add . && git commit -m "Implement module X"`
+6. **Push:** `git push origin feature/your-module`
+7. **Create Pull Request** for team review
+
+## 🔍 Key Data Contracts
+
+### OCR Result (from service/ocr.py to categorizer.py)
+
+```python
+{
+    "content_type": "text" | "image" | "unsupported",
+    "text": "extracted text content",
+    "needs_vision": True | False,
+    "error": None | "error message"
+}
+```
+
+### Config Keys (from utils/config.py)
+
+```python
+config.get_categories()       # → ["invoice", "resume", "documents", ...]
+config.get("offline.text_model")     # → "phi3:mini"
+config.get("offline.vision_model")   # → "llava"
+config.get("watch_folder")           # → "/path/to/watch"
+config.get("auto_start")             # → True/False
+```
+
+## 📞 Questions? 
+
+Check **COMPATIBILITY_REPORT.md** first — it has most answers!
+
+---
+
+**Status:** 🟡 In Development  
+**Last Updated:** April 25, 2026  
+**Team:** Person A, B, C, D, E
