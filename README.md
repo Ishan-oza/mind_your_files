@@ -1,6 +1,6 @@
 # Ye ek Readme File h #
 
-
+```bash
 filemind/
 ├── main.py                  (empty, just a pass for now)
 ├── requirements.txt
@@ -25,3 +25,4 @@ filemind/
     ├── __init__.py          (empty)
     ├── platform.py          (BUILD THIS FULLY)
     └── config.py            (BUILD THIS FULLY)
+```
