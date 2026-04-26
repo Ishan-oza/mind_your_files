@@ -234,12 +234,25 @@ def process_file(
         )
         return False
 
-    category = categorize(ocr_result, file_path, mode)
+    category = categorize(ocr_result, file_path, mode, watch_folder=watch_folder)
 
     if category.upper() == "SKIP":
         logging.info(f"⏭️ Skipping programming/system asset: {file_path.name}")
         tracker.add_file(file_hash, str(file_path), str(file_path), "SKIP")
         return True
+
+    # SAFETY NET: If AI returns "Uncategorized" but the file is already
+    # inside a meaningful subfolder, don't move it — leave it where it is.
+    if category == "Uncategorized" and file_path.parent != watch_folder:
+        parent_name = file_path.parent.name
+        # Don't protect the Uncategorized folder itself
+        if parent_name != "Uncategorized" and not parent_name.startswith("."):
+            logging.info(
+                f"🛡️ Keeping {file_path.name} in '{parent_name}/' — "
+                f"AI returned Uncategorized but file is already in a meaningful folder"
+            )
+            tracker.add_file(file_hash, str(file_path), str(file_path), f"KEPT/{parent_name}")
+            return True
 
     service_moves.add(str(file_path))
 

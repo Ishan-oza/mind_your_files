@@ -109,7 +109,7 @@ def validate_api_key(key: str, model: str = DEFAULT_MODEL) -> bool:
         logging.error("API key validation failed")
         return False
 
-def categorize_text(text: str, categories: list[str], filename: str, model: str = DEFAULT_MODEL, dir_name: str = "") -> str:
+def categorize_text(text: str, categories: list[str], filename: str, model: str = DEFAULT_MODEL, dir_name: str = "", existing_folders: list[str] = None) -> str:
     key = get_api_key()
     if not key:
         raise OnlineModelError("No API key set")
@@ -118,21 +118,30 @@ def categorize_text(text: str, categories: list[str], filename: str, model: str 
     if dir_name:
         dir_context = (
             f"IMPORTANT CONTEXT: This file was found inside a directory named '{dir_name}'. "
-            f"Use this directory name as a strong hint for the correct category. "
-            f"If the directory name matches or relates to a category, prefer that category.\n\n"
+            f"Use this directory name as a STRONG hint for the correct category. "
+            f"If the directory name matches or relates to a category, you MUST prefer that category.\n\n"
+        )
+
+    folder_hint = ""
+    if existing_folders:
+        folder_hint = (
+            f"EXISTING FOLDERS in the file system that you can route files to:\n"
+            f"{', '.join(existing_folders)}\n"
+            f"If the file clearly belongs in one of these existing folders, use that folder path as the category.\n\n"
         )
 
     prompt = (
         f"You are a file organizer. We have a file originally named '{filename}'.\n"
         f"{dir_context}"
-        f"Given the following file content, its original name, and its directory context, "
-        f"choose exactly ONE category "
-        f"from this list: {', '.join(categories)}.\n\n"
+        f"{folder_hint}"
+        f"Choose exactly ONE target from this list of top-level categories: "
+        f"{', '.join(categories)}.\n\n"
         f"STRICT RULES:\n"
-        f"1. You may optionally append a relevant subcategory using a forward slash (e.g., Study/Physics).\n"
-        f"2. Subcategories MUST be exactly 1 or 2 words. NEVER use full sentences.\n"
-        f"3. If the file is an academic document, explicitly use standardized subcategories: Research_Paper, Question_Bank, Literature_Review, or Report.\n"
-        f"4. If the file is a programming asset, code script, log file, or accuracy metric, output exactly: SKIP\n\n"
+        f"1. You may use any of the EXISTING FOLDERS listed above as the target.\n"
+        f"2. Otherwise pick a top-level category, optionally with a subcategory (e.g., Study/Physics).\n"
+        f"3. Subcategories MUST be exactly 1 or 2 words.\n"
+        f"4. If the file is a programming asset, code script, log file, or accuracy metric, output exactly: SKIP\n"
+        f"5. NEVER output 'Uncategorized' unless no category fits at all.\n\n"
         'Reply with ONLY a valid JSON object in this format:\n'
         '{"category": "Insert Category/Subcategory Here"}\n'
         '(Or if rule 4 applies: {"category": "SKIP"})\n\n'
@@ -179,7 +188,7 @@ def categorize_text(text: str, categories: list[str], filename: str, model: str 
     except Exception as e:
         raise OnlineModelError(f"Failed to categorize text: {e}")
 
-def categorize_image(image_path, categories: list[str], filename: str, model: str = DEFAULT_MODEL, dir_name: str = "") -> str:
+def categorize_image(image_path, categories: list[str], filename: str, model: str = DEFAULT_MODEL, dir_name: str = "", existing_folders: list[str] = None) -> str:
     key = get_api_key()
     if not key:
         raise OnlineModelError("No API key set")
@@ -204,21 +213,30 @@ def categorize_image(image_path, categories: list[str], filename: str, model: st
     if dir_name:
         dir_context = (
             f"IMPORTANT CONTEXT: This file was found inside a directory named '{dir_name}'. "
-            f"Use this directory name as a strong hint for the correct category. "
-            f"If the directory name matches or relates to a category, prefer that category.\n\n"
+            f"Use this directory name as a STRONG hint for the correct category. "
+            f"If the directory name matches or relates to a category, you MUST prefer that category.\n\n"
+        )
+
+    folder_hint = ""
+    if existing_folders:
+        folder_hint = (
+            f"EXISTING FOLDERS in the file system that you can route files to:\n"
+            f"{', '.join(existing_folders)}\n"
+            f"If the file clearly belongs in one of these existing folders, use that folder path as the category.\n\n"
         )
 
     prompt = (
         f"You are a file organizer. We have an image file originally named '{filename}'.\n"
         f"{dir_context}"
-        f"Given the following image content, its original name, and its directory context, "
-        f"choose exactly ONE category "
-        f"from this list: {', '.join(categories)}.\n\n"
+        f"{folder_hint}"
+        f"Choose exactly ONE target from this list of top-level categories: "
+        f"{', '.join(categories)}.\n\n"
         f"STRICT RULES:\n"
-        f"1. You may optionally append a relevant subcategory using a forward slash (e.g., Study/Physics).\n"
-        f"2. Subcategories MUST be exactly 1 or 2 words. NEVER use full sentences.\n"
-        f"3. If the file is an academic document, explicitly use standardized subcategories: Research_Paper, Question_Bank, Literature_Review, or Report.\n"
-        f"4. If the file is a programming asset, code script, log file, or accuracy metric, output exactly: SKIP\n\n"
+        f"1. You may use any of the EXISTING FOLDERS listed above as the target.\n"
+        f"2. Otherwise pick a top-level category, optionally with a subcategory (e.g., Study/Physics).\n"
+        f"3. Subcategories MUST be exactly 1 or 2 words.\n"
+        f"4. If the file is a programming asset, code script, log file, or accuracy metric, output exactly: SKIP\n"
+        f"5. NEVER output 'Uncategorized' unless no category fits at all.\n\n"
         'Reply with ONLY a valid JSON object in this format:\n'
         '{"category": "Insert Category/Subcategory Here"}\n'
         '(Or if rule 4 applies: {"category": "SKIP"})'
