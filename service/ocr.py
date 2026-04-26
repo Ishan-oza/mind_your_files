@@ -1,197 +1,219 @@
-from pathlib import Path
 import os
+import sys
 import platform
 import subprocess
 import logging
-import pytesseract
-from PIL import Image
+from pathlib import Path
+
 import cv2
+import pandas as pd
 import pdfplumber
 import docx
-import pandas as pd
-import sys
+import pptx
+import pytesseract
+from PIL import Image
+import numpy as np
+import json
 
-
+logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-
-TEXT_EXTENSIONS = {".txt", ".md", ".log", ".py", ".json", ".xml", ".html"}
-PDF_EXTENSIONS = {".pdf"}
-DOCX_EXTENSIONS = {".docx"}
-SPREADSHEET_EXTENSIONS = {".xlsx", ".xls", ".csv"}
-IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".tiff", ".webp"}
-
-
-def _build_result(content_type: str, text: str, needs_vision: bool, error: str | None):
-    return {
-        "content_type": content_type,
-        "text": text,
-        "needs_vision": needs_vision,
-        "error": error,
-    }
-
-
 def _set_tesseract_path():
-    system_name = platform.system()
-    tesseract_path = None
-
-    if system_name == "Linux":
-        linux_candidates = ["/usr/bin/tesseract", "/usr/local/bin/tesseract"]
-        for candidate in linux_candidates:
-            if Path(candidate).exists():
-                tesseract_path = candidate
+    sys_name = platform.system()
+    if sys_name == "Linux":
+        paths_to_check = [
+            "/usr/bin/tesseract",
+            "/usr/local/bin/tesseract",
+        ]
+        
+        found = False
+        for p in paths_to_check:
+            if os.path.exists(p):
+                pytesseract.pytesseract.tesseract_cmd = p
+                logger.info(f"Tesseract found at: {p}")
+                found = True
                 break
-
-        if tesseract_path is None:
+                
+        if not found:
             try:
-                result = subprocess.run(
-                    ["which", "tesseract"],
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                which_path = result.stdout.strip()
-                if which_path and Path(which_path).exists():
-                    tesseract_path = which_path
-            except Exception as exc:
-                logger.warning("Failed to run 'which tesseract': %s", exc)
-
-    elif system_name == "Windows":
-        windows_candidate = Path("C:/Program Files/Tesseract-OCR/tesseract.exe")
-        if windows_candidate.exists():
-            tesseract_path = str(windows_candidate)
+                output = subprocess.check_output(["which", "tesseract"], text=True).strip()
+                if output and os.path.exists(output):
+                    pytesseract.pytesseract.tesseract_cmd = output
+                    logger.info(f"Tesseract found via which at: {output}")
+                    found = True
+            except subprocess.CalledProcessError:
+                pass
+                
+        if not found:
+            logger.warning("Tesseract not found on Linux in specified paths or via which.")
+            
+    elif sys_name == "Windows":
+        win_path = "C:/Program Files/Tesseract-OCR/tesseract.exe"
+        if os.path.exists(win_path):
+            pytesseract.pytesseract.tesseract_cmd = win_path
+            logger.info(f"Tesseract found at: {win_path}")
         else:
-            logger.warning("Tesseract not found at expected Windows path: %s", windows_candidate)
-    else:
-        # Keep behavior explicit for non-Linux, non-Windows systems.
-        logger.warning("Unsupported platform for explicit Tesseract lookup: %s", system_name)
+            logger.warning(f"Tesseract not found at {win_path} on Windows.")
 
-    if tesseract_path:
-        pytesseract.pytesseract.tesseract_cmd = tesseract_path
-        logger.info("Using Tesseract binary at: %s", tesseract_path)
-    else:
-        logger.warning("Tesseract binary not found; OCR may fail.")
-
+# Call at module level (runs on import)
+_set_tesseract_path()
 
 def _read_text_file(path: Path) -> str:
-    with path.open("r", encoding="utf-8", errors="ignore") as handle:
-        return handle.read()
-
+    with open(path, "r", encoding="utf-8", errors="ignore") as f:
+        return f.read()
 
 def _read_pdf(path: Path) -> str:
-    pages_text = []
+    text_pages = []
     with pdfplumber.open(path) as pdf:
         for page in pdf.pages:
-            pages_text.append(page.extract_text() or "")
-    return "\n".join(pages_text)
-
+            page_text = page.extract_text()
+            if page_text:
+                text_pages.append(page_text)
+    return "\n".join(text_pages)
 
 def _read_docx(path: Path) -> str:
-    document = docx.Document(path)
-    return "\n".join(paragraph.text for paragraph in document.paragraphs)
+    doc = docx.Document(path)
+    return "\n".join([p.text for p in doc.paragraphs])
 
+def _read_pptx(path: Path) -> str:
+    prs = pptx.Presentation(path)
+    text_runs = []
+    for slide in prs.slides:
+        for shape in slide.shapes:
+            if hasattr(shape, "text"):
+                text_runs.append(shape.text)
+    return "\n".join(text_runs)
 
 def _read_spreadsheet(path: Path) -> str:
-    if path.suffix.lower() == ".csv":
-        dataframe = pd.read_csv(path)
+    ext = path.suffix.lower()
+    if ext == ".csv":
+        df = pd.read_csv(path, nrows=500)
     else:
-        dataframe = pd.read_excel(path)
-    return dataframe.head(500).to_string(index=False)
+        df = pd.read_excel(path, nrows=500)
+    return df.to_string(index=False)
 
-
-def _preprocess_image(path: Path):
-    with Image.open(path) as img:
-        gray = img.convert("L")
-        image_for_cv = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
-        if image_for_cv is None:
-            # Fallback to PIL grayscale if OpenCV cannot decode the file.
-            image_for_cv = cv2.cvtColor(cv2.imread(str(path), cv2.IMREAD_COLOR), cv2.COLOR_BGR2GRAY)
-            if image_for_cv is None:
-                raise ValueError(f"Unable to load image for preprocessing: {path}")
-
-    _, thresh = cv2.threshold(
-        image_for_cv, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU
-    )
-
-    contours_data = cv2.findContours(
-        cv2.bitwise_not(thresh), cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE
-    )
-    contours = contours_data[0] if len(contours_data) == 2 else contours_data[1]
-
-    angle = 0.0
+def _preprocess_image(path: Path) -> Image.Image:
+    img = Image.open(path)
+    img_gray = img.convert('L')
+    gray = np.array(img_gray)
+    
+    _, thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    
+    contours, _ = cv2.findContours(thresh, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+    
     if contours:
-        largest_contour = max(contours, key=cv2.contourArea)
-        rect = cv2.minAreaRect(largest_contour)
+        all_pts = np.vstack(contours)
+        rect = cv2.minAreaRect(all_pts)
         angle = rect[-1]
-        if angle < -45:
-            angle = 90 + angle
-        elif angle > 45:
-            angle = angle - 90
-
-    corrected = thresh
-    if abs(angle) > 0.5:
-        height, width = thresh.shape[:2]
-        center = (width // 2, height // 2)
-        rotation_matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
-        corrected = cv2.warpAffine(
-            thresh,
-            rotation_matrix,
-            (width, height),
-            flags=cv2.INTER_CUBIC,
-            borderMode=cv2.BORDER_REPLICATE,
-        )
-
-    return Image.fromarray(corrected)
-
+        
+        # Normalize angle to range [-45, 45] to determine actual skew
+        if angle > 45:
+            angle -= 90
+        elif angle < -45:
+            angle += 90
+            
+        if abs(angle) > 0.5:
+            (h, w) = gray.shape[:2]
+            center = (w // 2, h // 2)
+            M = cv2.getRotationMatrix2D(center, angle, 1.0)
+            gray = cv2.warpAffine(gray, M, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+            
+    return Image.fromarray(gray)
 
 def _read_image(path: Path) -> dict:
-    processed_image = _preprocess_image(path)
-    text = pytesseract.image_to_string(processed_image)
-    non_whitespace_chars = sum(1 for char in text if not char.isspace())
-    if non_whitespace_chars >= 50:
-        return _build_result("image", text, False, None)
-    return _build_result("image", "", True, None)
-
+    processed_img = _preprocess_image(path)
+    text = pytesseract.image_to_string(processed_img)
+    
+    non_ws_count = sum(1 for c in text if not c.isspace())
+    
+    if non_ws_count >= 50:
+        return {
+            "content_type": "image",
+            "text": text,
+            "needs_vision": False,
+            "error": None
+        }
+    else:
+        return {
+            "content_type": "image",
+            "text": "",
+            "needs_vision": True,
+            "error": None
+        }
 
 def extract(file_path: str | Path) -> dict:
     try:
         path = Path(file_path)
         if not path.exists():
-            return _build_result("unsupported", "", False, f"File does not exist: {path}")
-
-        suffix = path.suffix.lower()
-
-        if suffix in TEXT_EXTENSIONS:
-            text = _read_text_file(path)
-            return _build_result("text", text, False, None)
-
-        if suffix in PDF_EXTENSIONS:
-            text = _read_pdf(path)
-            return _build_result("text", text, False, None)
-
-        if suffix in DOCX_EXTENSIONS:
-            text = _read_docx(path)
-            return _build_result("text", text, False, None)
-
-        if suffix in SPREADSHEET_EXTENSIONS:
-            text = _read_spreadsheet(path)
-            return _build_result("text", text, False, None)
-
-        if suffix in IMAGE_EXTENSIONS:
+            return {
+                "content_type": "unsupported",
+                "text": "",
+                "needs_vision": False,
+                "error": "File does not exist"
+            }
+            
+        ext = path.suffix.lower()
+        
+        text_exts = {".txt", ".md", ".log", ".py", ".json", ".xml", ".html"}
+        sheet_exts = {".xlsx", ".xls", ".csv"}
+        image_exts = {".jpg", ".jpeg", ".png", ".bmp", ".tiff", ".webp"}
+        pptx_exts = {".ppt", ".pptx"}
+        
+        if ext in text_exts:
+            return {
+                "content_type": "text",
+                "text": _read_text_file(path),
+                "needs_vision": False,
+                "error": None
+            }
+        elif ext == ".pdf":
+            return {
+                "content_type": "text",
+                "text": _read_pdf(path),
+                "needs_vision": False,
+                "error": None
+            }
+        elif ext == ".docx":
+            return {
+                "content_type": "text",
+                "text": _read_docx(path),
+                "needs_vision": False,
+                "error": None
+            }
+        elif ext in pptx_exts:
+            return {
+                "content_type": "text",
+                "text": _read_pptx(path),
+                "needs_vision": False,
+                "error": None
+            }
+        elif ext in sheet_exts:
+            return {
+                "content_type": "text",
+                "text": _read_spreadsheet(path),
+                "needs_vision": False,
+                "error": None
+            }
+        elif ext in image_exts:
             return _read_image(path)
-
-        return _build_result("unsupported", "", False, None)
-    except Exception as exc:
-        logger.exception("Failed to extract content from '%s': %s", file_path, exc)
-        return _build_result("unsupported", "", False, str(exc))
-
-
-_set_tesseract_path()
-
+        else:
+            return {
+                "content_type": "unsupported",
+                "text": "",
+                "needs_vision": False,
+                "error": None
+            }
+            
+    except Exception as e:
+        logger.error(f"Error extracting {file_path}: {e}")
+        return {
+            "content_type": "unsupported",
+            "text": "",
+            "needs_vision": False,
+            "error": str(e)
+        }
 
 if __name__ == "__main__":
-    import json
-
     if len(sys.argv) < 2:
         print("Usage: python service/ocr.py /path/to/file")
         sys.exit(1)

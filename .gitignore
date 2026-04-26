@@ -1,0 +1,47 @@
+# ── Python ────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+
+# ── Environment ───────────────────────────────
+.env
+.env.*
+!.env.example
+venv/
+.venv/
+
+# ── IDE / Editor ──────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ── OS files ──────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── FileMind runtime ──────────────────────────
+*.duckdb
+*.duckdb.wal
+filemind_logs.txt
+.filemind/
+
+# ── Ruff cache ────────────────────────────────
+.ruff_cache/
+
+# ── Test / Scratch ────────────────────────────
+*.tmp
+*.bak
+
+# ── Large files (don't push these) ────────────
+*.pptx
+*.jpeg
+*.jpg
+*.png
+*.pdf
