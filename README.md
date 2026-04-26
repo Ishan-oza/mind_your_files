@@ -1,4 +1,4 @@
-<![CDATA[<div align="center">
+<div align="center">
 
 # 🧠 FileMind
 
@@ -353,9 +353,8 @@ This project is open source and available under the [MIT License](LICENSE).
 
 <div align="center">
 
-**Made with ❤️ by [Ishan Oza](https://github.com/Ishan-oza)**
+**Made Team: True Compilers (https://github.com/Ishan-oza)**
 
 *If FileMind saved you time, consider giving it a ⭐!*
 
 </div>
-]]>
